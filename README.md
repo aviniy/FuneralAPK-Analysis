@@ -1,5 +1,7 @@
 # FuneralAPK-Analysis
 
+**English** · [한국어](README.ko.md)
+
 > [!WARNING]
 > **악성 앱입니다. 실제 휴대폰에 설치하지 마세요.** 부고장으로 위장해 문자와 연락처를 수집하고 외부 지시에 따라 문자를 발송하는 코드가 있습니다.
 >
@@ -11,7 +13,7 @@ The APK is a smishing tool. Two connected behaviors explain that assessment. One
 
 **Offline dynamic analysis, 20 December 2026.** The app requested the same four permission groups twice. Even after all eight denials, both manual relaunches started a second process and attempted host lookups. The device had no external network route. No successful data transfer, command delivery or SMS transmission was observed.
 
-[Runtime observations](#offline-dynamic-analysis) · [Chinese logs](#chinese-language-logcat-entries) · [Network indicators](#network-indicators) · [GitHub comment](#github-commit-and-ip-address) · [Code evidence](#observed-capabilities) · [Reassessment](#reassessing-the-original-claims) · [Defensive notes](#defensive-notes)
+[Runtime observations](#offline-dynamic-analysis) · [Chinese logs](#chinese-language-logcat-entries) · [Network indicators](#network-indicators) · [Domain history](#role-of-the-okmunj-domain) · [GitHub comment](#github-commit-and-ip-address) · [Code evidence](#observed-capabilities) · [Reassessment](#reassessing-the-original-claims) · [Defensive notes](#defensive-notes)
 
 ## Sample Information
 
@@ -80,11 +82,11 @@ Both delays are measured from the log message in the same process. Each lookup f
 
 ## Network Indicators
 
-Both name lookups failed with `UnknownHostException` in the main process on **both** relaunches. The thread IDs and exception stacks linked the two failures to different callers.
+Both offline tests recorded `UnknownHostException` in the main process for each host on every manual relaunch. The thread IDs and exception stacks linked the two failures to different callers.
 
 | Indicator | Evidence | Interpretation |
 | --- | --- | --- |
-| `www[.]okmunj[.]live` | `AAAHttpUtilsBBB.getHtml` from `AAAMainServiceBBB$1$1.run` | A host observed during execution that was missing from the earlier write-up |
+| `www[.]okmunj[.]live` | `AAAHttpUtilsBBB.getHtml` from `AAAMainServiceBBB$1$1.run` | The configured HTML page is a likely source of server address updates. |
 | `github[.]com` | `AAAHttpUtilsBBB.getHtmlData` from `AAAMainServiceBBB$1$2.run` | The caller contains an IP extraction step. The log does not identify a repository or path. |
 | `210[.]61[.]48[.]20`, port `8091` | Historical static configuration | No successful connection to this address was observed. Current ownership and availability are unknown. |
 
@@ -107,6 +109,21 @@ The [previous network section](https://github.com/aviniy/FuneralAPK-Analysis/blo
 - `/api/upload/send-sms-feedback`
 
 </details>
+
+### Role of the okmunj domain
+
+**The evidence points to an address lookup page.** The APK sets `AAAConstantBBB.URL_CHECK_IP` to `hxxps://www[.]okmunj[.]live/index.html` (defanged). In the embedded code, `readConfig` (260) reads this URL separately from the socket host and port. A worker (198) calls `getHtml` and can update the stored host. The socket connection uses the separate host and port (239).
+
+All four manual relaunches produced a lookup failure for the `www` host. The GitHub lookup ran on another thread. The logs do not show which source took priority, what the page contained or whether either lookup yielded a usable address.
+
+| Public record checked on 20 December 2026 | Result |
+| --- | --- |
+| [Registry RDAP](https://rdap.identitydigital.services/rdap/domain/okmunj.live) for `okmunj[.]live` | The registry returned HTTP 404, “Object not found”. This was the registry's response at lookup time. It tells us neither the website's HTTP status nor its registration history. |
+| [Wayback Machine](https://archive.org/wayback/available?url=https%3A%2F%2Fwww.okmunj.live%2Findex.html&timestamp=20250307) | No snapshot of the exact page was returned for the query near 7 March 2025, the date of the GitHub comment. |
+| [OTX hostname](https://otx.alienvault.com/api/v1/indicators/hostname/www.okmunj.live/general) and [domain](https://otx.alienvault.com/api/v1/indicators/domain/okmunj.live/general) | Both returned zero public threat reports (pulses). OTX also returned zero malware associations for the [hostname](https://otx.alienvault.com/api/v1/indicators/hostname/www.okmunj.live/malware) and [domain](https://otx.alienvault.com/api/v1/indicators/domain/okmunj.live/malware). |
+| [urlscan.io historical search](https://urlscan.io/api/v1/search/?q=domain%3Aokmunj.live) | No indexed scan matched the domain. An empty search leaves the site's safety unresolved. |
+
+I found no independent public report identifying this domain as malicious. I could not verify its full history in URLhaus, ThreatFox or VirusTotal. Its presence in this sample makes it relevant for incident review. No evidence established that the site itself handled commands, received stolen data or pointed to the IP in the GitHub comment. I did not contact the domain or submit a new scan.
 
 ### GitHub commit and IP address
 
