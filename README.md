@@ -11,7 +11,7 @@ The APK is a smishing tool. Two connected behaviors explain that assessment. One
 
 **Offline dynamic analysis, 20 December 2026.** The app requested the same four permission groups twice. Even after all eight denials, both manual relaunches started a second process and attempted host lookups. The device had no external network route. No successful data transfer, command delivery or SMS transmission was observed.
 
-[Runtime observations](#offline-dynamic-analysis) · [Network indicators](#network-indicators) · [Code evidence](#observed-capabilities) · [Reassessment](#reassessing-the-original-claims) · [Defensive notes](#defensive-notes)
+[Runtime observations](#offline-dynamic-analysis) · [Chinese logs](#chinese-language-logcat-entries) · [Network indicators](#network-indicators) · [GitHub comment](#github-commit-and-ip-address) · [Code evidence](#observed-capabilities) · [Reassessment](#reassessing-the-original-claims) · [Defensive notes](#defensive-notes)
 
 ## Sample Information
 
@@ -31,7 +31,7 @@ The APK first appeared in [the May 2025 revision](https://github.com/aviniy/Fune
 
 ## Offline dynamic analysis
 
-The test used the unmodified APK on one disposable Android 17 emulator (API 37) with no signed-in account or personal data. Before installation, I enabled airplane mode, disabled Wi-Fi and cellular service, and checked the IPv4 and IPv6 routing tables. Only loopback and the dummy interface remained. Android reported no active default network throughout the checks.
+The initial test used the unmodified APK on one disposable Android 17 emulator (API 37) with no signed-in account or personal data. Before installation, I enabled airplane mode, disabled Wi-Fi and cellular service, and checked the IPv4 and IPv6 routing tables. Only loopback and the dummy interface remained. Android reported no active default network throughout the checks.
 
 ### First launch
 
@@ -57,6 +57,26 @@ The first snapshot after denying permissions showed no running app services. I t
 Both relaunches showed two services. On the last run Android listed `AAAMainServiceBBB` and `AAARemoteServiceBBB` and a scheduled job for `AAAJobProtectServiceBBB`. The `:remote_service` suffix identifies a separate Android process on the device. The test did not establish that the job ran or that the app restarted on its own.
 
 All seven tracked permissions stayed denied. Google Messages remained the default SMS app, the active administrator list stayed empty and the app never received a battery exemption. The launcher activity still resolved at the final check.
+
+### Chinese-language logcat entries
+
+A second offline test used a fresh API 37 emulator with the same APK and an English system locale. I filtered `logcat` by the app's UID and included verbose (`V`) messages. The first review had focused on exceptions and missed these entries.
+
+| Tag | Message as logged | English translation | Count |
+| --- | --- | --- | ---: |
+| `Litchi服务被启动` | `启动者：boot completed` | Litchi service started. The app reports “boot completed” as the trigger. | 2 |
+| `Litch` | `html找回IP` | Retrieve the IP address from HTML. | 2 |
+| `Litchi服务被启动` | `启动者：AAAreceiverBBB.AAAAlarmReceiverBBB` | Litchi service started. The app names its alarm receiver as the trigger. | 8 |
+
+The 12 entries came from the app's main process across two manual relaunches. The messages naming the alarm receiver recurred about every 10 seconds. Both “boot completed” messages appeared after a manual launch. The emulator stayed on throughout, so these messages do not establish that the app starts after a reboot.
+
+| Event on 20 December 2026 | Relaunch 1 | Relaunch 2 |
+| --- | ---: | ---: |
+| `html找回IP` (UTC) | 12:11:51.540 | 12:13:00.745 |
+| `www[.]okmunj[.]live` lookup failed | +27 ms | +10 ms |
+| `github[.]com` lookup failed | +31 ms | +35 ms |
+
+Both delays are measured from the log message in the same process. Each lookup failed on a separate worker thread. The wording and timing support the interpretation that the app tries to retrieve a server address from HTML. Neither attempt produced a response body. The language of the logs does not identify the developer's nationality.
 
 ## Network Indicators
 
@@ -87,6 +107,24 @@ The [previous network section](https://github.com/aviniy/FuneralAPK-Analysis/blo
 - `/api/upload/send-sms-feedback`
 
 </details>
+
+### GitHub commit and IP address
+
+The embedded `URL_CHECK_IP_GIT` field points to [commit `142fe80` in `long2131ss/long2131ss`](https://github.com/long2131ss/long2131ss/commit/142fe80854c1a0808c53d5b01bb6fcbc773f992b). The APK provided the full path. The runtime log identified only the host.
+
+| Source | What it contained |
+| --- | --- |
+| Git commit, 19 July 2024 | A 407-byte profile README with no IP address. It was the only file in the commit. |
+| [Commit comment 153398616](https://api.github.com/repos/long2131ss/long2131ss/comments/153398616), 7 March 2025 at 01:10 UTC | GitHub listed the account `long2131ss` as the repository owner. The entire comment was a single IP address, shown here as `118[.]166[.]38[.]65`. |
+| Anonymous retrieval, 20 December 2026 | The [public comments API](https://api.github.com/repos/long2131ss/long2131ss/commits/142fe80854c1a0808c53d5b01bb6fcbc773f992b/comments) returned one comment. The initial HTML for the same commit said “0 commit comments” and did not contain that address. |
+
+**The comment is a historical lead.** The app's GitHub code path reads HTML and searches for an IP address. I queried the comments API separately. No evidence showed the APK using that API, and the HTML available in 2025 is unknown. Neither test showed the app obtaining this IP or connecting to it. Its use as a command server remains unverified.
+
+#### Network and reputation checks
+
+[APNIC and TWNIC registration](https://twnic.rdap.apnic.net/ip/118.166.38.65) places the address on Chunghwa Telecom's HiNet network in Taiwan. [RIPEstat routing history](https://stat.ripe.net/data/routing-history/data.json?resource=118.166.38.65&starttime=2025-03-06T00:00:00&endtime=2025-03-08T00:00:00) shows [AS3462](https://wq.apnic.net/apnic-bin/whois.pl?searchtext=AS3462) announcing the address range `118.166.0.0/16` when the comment was posted. The [reverse DNS name](https://dns.google/resolve?name=65.38.166.118.in-addr.arpa&type=PTR) contained `dynamic-ip` at review time. These records cannot establish who used the address then or whether the subscriber has changed.
+
+On 20 December 2026, [AlienVault OTX](https://otx.alienvault.com/api/v1/indicators/IPv4/118.166.38.65/general) returned zero pulses and [zero malware associations](https://otx.alienvault.com/api/v1/indicators/IPv4/118.166.38.65/malware). [Blocklist.de](https://api.blocklist.de/api/index.php?ip=118.166.38.65) returned zero attacks and reports. Its [public history](https://www.blocklist.de/en/view.html?ip=118.166.38.65) covers at most seven days. [SANS ISC](https://isc.sans.edu/api/ip/118.166.38.65?json) returned no counts or dates. I found no independent report tying this exact IP to the APK. The sources have limited historical coverage, and I could not verify the AbuseIPDB or VirusTotal history. I did not contact or scan the address.
 
 ## Packing / Loader Behavior
 
@@ -217,4 +255,4 @@ If this APK was installed on a real phone, disconnect the device from networks, 
 
 ## Scope
 
-This report covers one APK and three launches on one offline emulator. No permissions were granted through the prompts, no live command server was contacted and no test messages were sent. Behavior after permission grants, successful network access and reboot remains unverified. The disposable emulator was removed after testing.
+I tested one APK in two disposable offline emulators. The first test covered three launches. A separate run captured verbose logs after two manual relaunches. I denied all permission prompts and sent no test messages. I reviewed the public GitHub records and network registries separately from the emulators. Behavior after permission grants, successful network access and reboot remains unverified. Both emulators were removed after testing.
